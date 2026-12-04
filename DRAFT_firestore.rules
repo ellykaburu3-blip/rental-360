@@ -1,0 +1,502 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Phase 3: Global Primitives
+    // =========================================================================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isEmailVerified() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'ellykaburu3@gmail.com'
+      );
+    }
+
+    function isTenancyTenant(tenancyData) {
+      return isSignedIn() && (
+        tenancyData.tenantUid == request.auth.uid ||
+        (isEmailVerified() && tenancyData.tenantEmail == request.auth.token.email)
+      );
+    }
+
+    // =========================================================================
+    // Validation Blueprints (Anti-Update-Gap)
+    // =========================================================================
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'currency', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'role', 'organizationName', 'currency', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.role in ['landlord', 'tenant']
+        && data.currency in ['KES', 'UGX', 'TZS', 'USD']
+        && (!('organizationName' in data) || (data.organizationName is string && data.organizationName.size() <= 120))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'phone', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 32))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProperty(data) {
+      return data.keys().hasAll(['landlordId', 'name', 'location', 'county', 'propertyType', 'totalRooms', 'imageKey', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['landlordId', 'name', 'location', 'county', 'propertyType', 'totalRooms', 'imageKey', 'notes', 'createdAt', 'updatedAt'])
+        && isValidId(data.landlordId)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.location is string && data.location.size() >= 2 && data.location.size() <= 140
+        && data.county is string && data.county.size() >= 2 && data.county.size() <= 60
+        && data.propertyType in ['Apartment Block', 'Bedsitters', 'Single Rooms', 'Maisonette', 'Mixed Use']
+        && data.totalRooms is number && data.totalRooms >= 1 && data.totalRooms <= 500
+        && data.imageKey in ['kilimani', 'kasarani', 'mombasa', 'courtyard']
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRoom(data) {
+      return data.keys().hasAll(['landlordId', 'propertyId', 'propertyName', 'roomNumber', 'roomType', 'monthlyRent', 'depositAmount', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['landlordId', 'propertyId', 'propertyName', 'roomNumber', 'floor', 'roomType', 'monthlyRent', 'depositAmount', 'status', 'currentTenancyId', 'currentTenantName', 'createdAt', 'updatedAt'])
+        && isValidId(data.landlordId)
+        && isValidId(data.propertyId)
+        && data.propertyName is string && data.propertyName.size() >= 1 && data.propertyName.size() <= 100
+        && data.roomNumber is string && data.roomNumber.size() >= 1 && data.roomNumber.size() <= 32
+        && (!('floor' in data) || (data.floor is string && data.floor.size() <= 32))
+        && data.roomType in ['Single Room', 'Bedsitter', '1 Bedroom', '2 Bedroom', 'Shop / Commercial']
+        && data.monthlyRent is number && data.monthlyRent >= 0 && data.monthlyRent <= 10000000
+        && data.depositAmount is number && data.depositAmount >= 0 && data.depositAmount <= 20000000
+        && data.status in ['occupied', 'vacant', 'maintenance']
+        && (!('currentTenancyId' in data) || (data.currentTenancyId is string && data.currentTenancyId.size() <= 128))
+        && (!('currentTenantName' in data) || (data.currentTenantName is string && data.currentTenantName.size() <= 100))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTenancy(data) {
+      return data.keys().hasAll(['landlordId', 'propertyId', 'propertyName', 'roomId', 'roomNumber', 'tenantName', 'tenantEmail', 'tenantPhone', 'monthlyRent', 'depositPaid', 'leaseStartDate', 'dueDayOfMonth', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['landlordId', 'propertyId', 'propertyName', 'propertyLocation', 'roomId', 'roomNumber', 'tenantUid', 'tenantName', 'tenantEmail', 'tenantPhone', 'monthlyRent', 'depositPaid', 'leaseStartDate', 'dueDayOfMonth', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.landlordId)
+        && isValidId(data.propertyId)
+        && data.propertyName is string && data.propertyName.size() >= 1 && data.propertyName.size() <= 100
+        && (!('propertyLocation' in data) || (data.propertyLocation is string && data.propertyLocation.size() <= 140))
+        && isValidId(data.roomId)
+        && data.roomNumber is string && data.roomNumber.size() >= 1 && data.roomNumber.size() <= 32
+        && (!('tenantUid' in data) || (data.tenantUid is string && data.tenantUid.size() <= 128))
+        && data.tenantName is string && data.tenantName.size() >= 2 && data.tenantName.size() <= 100
+        && data.tenantEmail is string && data.tenantEmail.size() >= 3 && data.tenantEmail.size() <= 160
+        && data.tenantPhone is string && data.tenantPhone.size() >= 6 && data.tenantPhone.size() <= 32
+        && data.monthlyRent is number && data.monthlyRent >= 0 && data.monthlyRent <= 10000000
+        && data.depositPaid is number && data.depositPaid >= 0 && data.depositPaid <= 20000000
+        && data.leaseStartDate is string && data.leaseStartDate.size() >= 4 && data.leaseStartDate.size() <= 20
+        && data.dueDayOfMonth is number && data.dueDayOfMonth >= 1 && data.dueDayOfMonth <= 28
+        && data.status in ['active', 'ended']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRentPayment(data) {
+      return data.keys().hasAll(['landlordId', 'propertyId', 'propertyName', 'roomId', 'roomNumber', 'tenancyId', 'tenantEmail', 'tenantName', 'billingMonth', 'amount', 'expectedAmount', 'method', 'receiptNumber', 'status', 'paidDate', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['landlordId', 'propertyId', 'propertyName', 'roomId', 'roomNumber', 'tenancyId', 'tenantUid', 'tenantEmail', 'tenantName', 'billingMonth', 'amount', 'expectedAmount', 'method', 'referenceCode', 'receiptNumber', 'status', 'paidDate', 'notes', 'createdAt', 'updatedAt'])
+        && isValidId(data.landlordId)
+        && isValidId(data.propertyId)
+        && data.propertyName is string && data.propertyName.size() >= 1 && data.propertyName.size() <= 100
+        && isValidId(data.roomId)
+        && data.roomNumber is string && data.roomNumber.size() >= 1 && data.roomNumber.size() <= 32
+        && isValidId(data.tenancyId)
+        && (!('tenantUid' in data) || (data.tenantUid is string && data.tenantUid.size() <= 128))
+        && data.tenantEmail is string && data.tenantEmail.size() >= 3 && data.tenantEmail.size() <= 160
+        && data.tenantName is string && data.tenantName.size() >= 2 && data.tenantName.size() <= 100
+        && data.billingMonth is string && data.billingMonth.size() == 7 && data.billingMonth.matches('^[0-9]{4}-[0-9]{2}$')
+        && data.amount is number && data.amount >= 0 && data.amount <= 20000000
+        && data.expectedAmount is number && data.expectedAmount >= 0 && data.expectedAmount <= 20000000
+        && data.method in ['M-Pesa', 'Bank Transfer', 'Cash', 'Card']
+        && (!('referenceCode' in data) || (data.referenceCode is string && data.referenceCode.size() <= 64))
+        && data.receiptNumber is string && data.receiptNumber.size() >= 3 && data.receiptNumber.size() <= 48
+        && data.status in ['paid', 'pending', 'overdue']
+        && data.paidDate is string && data.paidDate.size() <= 20
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 300))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExpense(data) {
+      return data.keys().hasAll(['landlordId', 'propertyId', 'propertyName', 'category', 'description', 'amount', 'incurredDate', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['landlordId', 'propertyId', 'propertyName', 'category', 'description', 'amount', 'incurredDate', 'createdAt', 'updatedAt'])
+        && isValidId(data.landlordId)
+        && isValidId(data.propertyId)
+        && data.propertyName is string && data.propertyName.size() >= 1 && data.propertyName.size() <= 100
+        && data.category in ['Repairs', 'Utilities', "Caretaker", 'Security', 'Taxes', 'Other']
+        && data.description is string && data.description.size() >= 2 && data.description.size() <= 240
+        && data.amount is number && data.amount >= 0 && data.amount <= 50000000
+        && data.incurredDate is string && data.incurredDate.size() >= 4 && data.incurredDate.size() <= 20
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMaintenance(data) {
+      return data.keys().hasAll(['landlordId', 'propertyId', 'propertyName', 'roomId', 'roomNumber', 'title', 'description', 'category', 'priority', 'status', 'estimatedCost', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['landlordId', 'propertyId', 'propertyName', 'roomId', 'roomNumber', 'tenancyId', 'tenantUid', 'tenantEmail', 'tenantName', 'title', 'description', 'category', 'priority', 'status', 'estimatedCost', 'createdAt', 'updatedAt'])
+        && isValidId(data.landlordId)
+        && isValidId(data.propertyId)
+        && data.propertyName is string && data.propertyName.size() >= 1 && data.propertyName.size() <= 100
+        && isValidId(data.roomId)
+        && data.roomNumber is string && data.roomNumber.size() >= 1 && data.roomNumber.size() <= 32
+        && (!('tenancyId' in data) || (data.tenancyId is string && data.tenancyId.size() <= 128))
+        && (!('tenantUid' in data) || (data.tenantUid is string && data.tenantUid.size() <= 128))
+        && (!('tenantEmail' in data) || (data.tenantEmail is string && data.tenantEmail.size() <= 160))
+        && (!('tenantName' in data) || (data.tenantName is string && data.tenantName.size() <= 100))
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 120
+        && data.description is string && data.description.size() >= 3 && data.description.size() <= 500
+        && data.category in ['Plumbing', 'Electrical', 'Structural', 'Security', 'General']
+        && data.priority in ['low', 'medium', 'high']
+        && data.status in ['open', 'in_progress', 'resolved']
+        && data.estimatedCost is number && data.estimatedCost >= 0 && data.estimatedCost <= 20000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // Collection Match Blocks
+    // =========================================================================
+
+    // Admins (read-only by self, never writable via client)
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && request.auth.uid == adminId;
+      allow list, write: if false;
+    }
+
+    // User Profiles & Isolated PII Subcollection
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if false;
+
+      allow create: if isEmailVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isEmailVerified()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && (isOwner(userId) || isAdmin())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'organizationName', 'currency', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(userId);
+
+      match /private/info {
+        allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow list: if false;
+
+        allow create: if isEmailVerified()
+          && isValidId(userId)
+          && isOwner(userId)
+          && isValidUserPrivateInfo(incoming())
+          && incoming().uid == request.auth.uid
+          && incoming().updatedAt == request.time;
+
+        allow update: if isEmailVerified()
+          && isValidId(userId)
+          && isOwner(userId)
+          && isValidUserPrivateInfo(incoming())
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phone', 'updatedAt']);
+
+        allow delete: if false;
+      }
+    }
+
+    // Properties
+    match /properties/{propertyId} {
+      allow get: if isSignedIn() && isValidId(propertyId) && (existing().landlordId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.landlordId == request.auth.uid || isAdmin());
+
+      allow create: if isEmailVerified()
+        && isValidId(propertyId)
+        && isValidProperty(incoming())
+        && incoming().landlordId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isEmailVerified()
+        && isValidId(propertyId)
+        && isValidProperty(incoming())
+        && (existing().landlordId == request.auth.uid || isAdmin())
+        && incoming().landlordId == existing().landlordId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'location', 'county', 'propertyType', 'totalRooms', 'imageKey', 'notes', 'updatedAt'])
+        );
+
+      allow delete: if isEmailVerified() && isValidId(propertyId) && (existing().landlordId == request.auth.uid || isAdmin());
+    }
+
+    // Rooms
+    match /rooms/{roomId} {
+      allow get: if isSignedIn() && isValidId(roomId) && (existing().landlordId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.landlordId == request.auth.uid || isAdmin());
+
+      allow create: if isEmailVerified()
+        && isValidId(roomId)
+        && isValidRoom(incoming())
+        && incoming().landlordId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/properties/$(incoming().propertyId))
+        && get(/databases/$(database)/documents/properties/$(incoming().propertyId)).data.landlordId == request.auth.uid;
+
+      allow update: if isEmailVerified()
+        && isValidId(roomId)
+        && isValidRoom(incoming())
+        && (existing().landlordId == request.auth.uid || isAdmin())
+        && incoming().landlordId == existing().landlordId
+        && incoming().propertyId == existing().propertyId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['propertyName', 'roomNumber', 'floor', 'roomType', 'monthlyRent', 'depositAmount', 'status', 'currentTenancyId', 'currentTenantName', 'updatedAt'])
+        );
+
+      allow delete: if isEmailVerified() && isValidId(roomId) && (existing().landlordId == request.auth.uid || isAdmin());
+    }
+
+    // Tenancies
+    match /tenancies/{tenancyId} {
+      allow get: if isSignedIn() && isValidId(tenancyId) && (
+        existing().landlordId == request.auth.uid ||
+        isTenancyTenant(existing()) ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.landlordId == request.auth.uid ||
+        resource.data.tenantUid == request.auth.uid ||
+        (isEmailVerified() && resource.data.tenantEmail == request.auth.token.email) ||
+        isAdmin()
+      );
+
+      allow create: if isEmailVerified()
+        && isValidId(tenancyId)
+        && isValidTenancy(incoming())
+        && incoming().landlordId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/properties/$(incoming().propertyId))
+        && get(/databases/$(database)/documents/properties/$(incoming().propertyId)).data.landlordId == request.auth.uid
+        && exists(/databases/$(database)/documents/rooms/$(incoming().roomId))
+        && get(/databases/$(database)/documents/rooms/$(incoming().roomId)).data.landlordId == request.auth.uid;
+
+      allow update: if isEmailVerified()
+        && isValidId(tenancyId)
+        && isValidTenancy(incoming())
+        && incoming().landlordId == existing().landlordId
+        && incoming().propertyId == existing().propertyId
+        && incoming().roomId == existing().roomId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (existing().status != 'ended' || isAdmin())
+        && (
+          isAdmin() ||
+          (
+            existing().landlordId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['propertyName', 'propertyLocation', 'roomNumber', 'tenantName', 'tenantEmail', 'tenantPhone', 'monthlyRent', 'depositPaid', 'leaseStartDate', 'dueDayOfMonth', 'status', 'updatedAt'])
+          ) ||
+          (
+            isTenancyTenant(existing()) &&
+            incoming().tenantUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['tenantUid', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isEmailVerified() && isValidId(tenancyId) && (existing().landlordId == request.auth.uid || isAdmin());
+    }
+
+    // Rent Payments & Receipts
+    match /payments/{paymentId} {
+      allow get: if isSignedIn() && isValidId(paymentId) && (
+        existing().landlordId == request.auth.uid ||
+        isTenancyTenant(existing()) ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.landlordId == request.auth.uid ||
+        resource.data.tenantUid == request.auth.uid ||
+        (isEmailVerified() && resource.data.tenantEmail == request.auth.token.email) ||
+        isAdmin()
+      );
+
+      allow create: if isEmailVerified()
+        && isValidId(paymentId)
+        && isValidRentPayment(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/tenancies/$(incoming().tenancyId))
+        && incoming().landlordId == get(/databases/$(database)/documents/tenancies/$(incoming().tenancyId)).data.landlordId
+        && incoming().propertyId == get(/databases/$(database)/documents/tenancies/$(incoming().tenancyId)).data.propertyId
+        && incoming().roomId == get(/databases/$(database)/documents/tenancies/$(incoming().tenancyId)).data.roomId
+        && (
+          get(/databases/$(database)/documents/tenancies/$(incoming().tenancyId)).data.landlordId == request.auth.uid ||
+          (
+            isTenancyTenant(get(/databases/$(database)/documents/tenancies/$(incoming().tenancyId)).data) &&
+            incoming().tenantEmail == get(/databases/$(database)/documents/tenancies/$(incoming().tenancyId)).data.tenantEmail &&
+            (!('tenantUid' in incoming()) || incoming().tenantUid == request.auth.uid || incoming().tenantUid == '') &&
+            incoming().status == 'paid'
+          )
+        );
+
+      allow update: if isEmailVerified()
+        && isValidId(paymentId)
+        && isValidRentPayment(incoming())
+        && incoming().landlordId == existing().landlordId
+        && incoming().propertyId == existing().propertyId
+        && incoming().roomId == existing().roomId
+        && incoming().tenancyId == existing().tenancyId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (existing().status != 'paid' || isAdmin())
+        && (
+          isAdmin() ||
+          (
+            existing().landlordId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['amount', 'expectedAmount', 'method', 'referenceCode', 'receiptNumber', 'status', 'paidDate', 'notes', 'updatedAt'])
+          ) ||
+          (
+            isTenancyTenant(existing()) &&
+            incoming().status == 'paid' &&
+            (!('tenantUid' in incoming()) || incoming().tenantUid == request.auth.uid || incoming().tenantUid == '') &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['amount', 'method', 'referenceCode', 'status', 'paidDate', 'tenantUid', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isEmailVerified() && isValidId(paymentId) && (existing().landlordId == request.auth.uid || isAdmin());
+    }
+
+    // Property Expenses
+    match /expenses/{expenseId} {
+      allow get: if isSignedIn() && isValidId(expenseId) && (existing().landlordId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.landlordId == request.auth.uid || isAdmin());
+
+      allow create: if isEmailVerified()
+        && isValidId(expenseId)
+        && isValidExpense(incoming())
+        && incoming().landlordId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/properties/$(incoming().propertyId))
+        && get(/databases/$(database)/documents/properties/$(incoming().propertyId)).data.landlordId == request.auth.uid;
+
+      allow update: if isEmailVerified()
+        && isValidId(expenseId)
+        && isValidExpense(incoming())
+        && (existing().landlordId == request.auth.uid || isAdmin())
+        && incoming().landlordId == existing().landlordId
+        && incoming().propertyId == existing().propertyId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['propertyName', 'category', 'description', 'amount', 'incurredDate', 'updatedAt'])
+        );
+
+      allow delete: if isEmailVerified() && isValidId(expenseId) && (existing().landlordId == request.auth.uid || isAdmin());
+    }
+
+    // Maintenance Requests
+    match /maintenance/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) && (
+        existing().landlordId == request.auth.uid ||
+        isTenancyTenant(existing()) ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.landlordId == request.auth.uid ||
+        resource.data.tenantUid == request.auth.uid ||
+        (isEmailVerified() && resource.data.tenantEmail == request.auth.token.email) ||
+        isAdmin()
+      );
+
+      allow create: if isEmailVerified()
+        && isValidId(requestId)
+        && isValidMaintenance(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/properties/$(incoming().propertyId))
+        && exists(/databases/$(database)/documents/rooms/$(incoming().roomId))
+        && get(/databases/$(database)/documents/rooms/$(incoming().roomId)).data.propertyId == incoming().propertyId
+        && get(/databases/$(database)/documents/properties/$(incoming().propertyId)).data.landlordId == incoming().landlordId
+        && (
+          incoming().landlordId == request.auth.uid ||
+          (
+            ('tenancyId' in incoming()) &&
+            isValidId(incoming().tenancyId) &&
+            exists(/databases/$(database)/documents/tenancies/$(incoming().tenancyId)) &&
+            isTenancyTenant(get(/databases/$(database)/documents/tenancies/$(incoming().tenancyId)).data) &&
+            get(/databases/$(database)/documents/tenancies/$(incoming().tenancyId)).data.roomId == incoming().roomId &&
+            (!('tenantUid' in incoming()) || incoming().tenantUid == request.auth.uid || incoming().tenantUid == '') &&
+            (!('tenantEmail' in incoming()) || incoming().tenantEmail == get(/databases/$(database)/documents/tenancies/$(incoming().tenancyId)).data.tenantEmail) &&
+            incoming().status == 'open'
+          )
+        );
+
+      allow update: if isEmailVerified()
+        && isValidId(requestId)
+        && isValidMaintenance(incoming())
+        && incoming().landlordId == existing().landlordId
+        && incoming().propertyId == existing().propertyId
+        && incoming().roomId == existing().roomId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (existing().status != 'resolved' || isAdmin())
+        && (
+          isAdmin() ||
+          (
+            existing().landlordId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'category', 'priority', 'status', 'estimatedCost', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isEmailVerified() && isValidId(requestId) && (existing().landlordId == request.auth.uid || isAdmin());
+    }
+  }
+}

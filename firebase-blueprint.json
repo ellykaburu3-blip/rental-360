@@ -1,0 +1,537 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Core non-PII user account profile and workspace persona",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "enum": ["landlord", "tenant"]
+        },
+        "organizationName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["KES", "UGX", "TZS", "USD"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "role", "currency", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII record for user email and phone number",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "Property": {
+      "title": "Property",
+      "description": "A residential or mixed-use rental property owned by a landlord",
+      "type": "object",
+      "properties": {
+        "landlordId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "location": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "county": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "propertyType": {
+          "type": "string",
+          "enum": ["Apartment Block", "Bedsitters", "Single Rooms", "Maisonette", "Mixed Use"]
+        },
+        "totalRooms": {
+          "type": "number"
+        },
+        "imageKey": {
+          "type": "string",
+          "enum": ["kilimani", "kasarani", "mombasa", "courtyard"]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["landlordId", "name", "location", "county", "propertyType", "totalRooms", "imageKey", "createdAt", "updatedAt"]
+    },
+    "Room": {
+      "title": "Room",
+      "description": "An individual rentable room or unit within a property",
+      "type": "object",
+      "properties": {
+        "landlordId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "propertyId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "propertyName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "roomNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "floor": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "roomType": {
+          "type": "string",
+          "enum": ["Single Room", "Bedsitter", "1 Bedroom", "2 Bedroom", "Shop / Commercial"]
+        },
+        "monthlyRent": {
+          "type": "number"
+        },
+        "depositAmount": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["occupied", "vacant", "maintenance"]
+        },
+        "currentTenancyId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "currentTenantName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["landlordId", "propertyId", "propertyName", "roomNumber", "roomType", "monthlyRent", "depositAmount", "status", "createdAt", "updatedAt"]
+    },
+    "Tenancy": {
+      "title": "Tenancy",
+      "description": "Active or past lease connecting a tenant to a specific room and landlord",
+      "type": "object",
+      "properties": {
+        "landlordId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "propertyId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "propertyName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "propertyLocation": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "tenantUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "tenantName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "tenantEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "tenantPhone": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 32
+        },
+        "monthlyRent": {
+          "type": "number"
+        },
+        "depositPaid": {
+          "type": "number"
+        },
+        "leaseStartDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "dueDayOfMonth": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "ended"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["landlordId", "propertyId", "propertyName", "roomId", "roomNumber", "tenantName", "tenantEmail", "tenantPhone", "monthlyRent", "depositPaid", "leaseStartDate", "dueDayOfMonth", "status", "createdAt", "updatedAt"]
+    },
+    "RentPayment": {
+      "title": "RentPayment",
+      "description": "Rent payment record and digital receipt for a tenancy",
+      "type": "object",
+      "properties": {
+        "landlordId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "propertyId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "propertyName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "tenancyId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tenantUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "tenantEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "tenantName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "billingMonth": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}$",
+          "maxLength": 10
+        },
+        "amount": {
+          "type": "number"
+        },
+        "expectedAmount": {
+          "type": "number"
+        },
+        "method": {
+          "type": "string",
+          "enum": ["M-Pesa", "Bank Transfer", "Cash", "Card"]
+        },
+        "referenceCode": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "receiptNumber": {
+          "type": "string",
+          "maxLength": 48
+        },
+        "status": {
+          "type": "string",
+          "enum": ["paid", "pending", "overdue"]
+        },
+        "paidDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["landlordId", "propertyId", "propertyName", "roomId", "roomNumber", "tenancyId", "tenantEmail", "tenantName", "billingMonth", "amount", "expectedAmount", "method", "receiptNumber", "status", "paidDate", "createdAt", "updatedAt"]
+    },
+    "PropertyExpense": {
+      "title": "PropertyExpense",
+      "description": "Property operational expense or repair cost logged by landlord",
+      "type": "object",
+      "properties": {
+        "landlordId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "propertyId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "propertyName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Repairs", "Utilities", "Caretaker", "Security", "Taxes", "Other"]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 240
+        },
+        "amount": {
+          "type": "number"
+        },
+        "incurredDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["landlordId", "propertyId", "propertyName", "category", "description", "amount", "incurredDate", "createdAt", "updatedAt"]
+    },
+    "MaintenanceRequest": {
+      "title": "MaintenanceRequest",
+      "description": "Maintenance or repair ticket raised by a tenant or landlord",
+      "type": "object",
+      "properties": {
+        "landlordId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "propertyId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "propertyName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "tenancyId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "tenantUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "tenantEmail": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "tenantName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 500
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Plumbing", "Electrical", "Structural", "Security", "General"]
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["low", "medium", "high"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "in_progress", "resolved"]
+        },
+        "estimatedCost": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["landlordId", "propertyId", "propertyName", "roomId", "roomNumber", "title", "description", "category", "priority", "status", "estimatedCost", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Non-PII user profile and workspace role"
+    },
+    "/users/{userId}/private/info": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Isolated PII contact details owned strictly by the user"
+    },
+    "/properties/{propertyId}": {
+      "schema": { "$ref": "#/entities/Property" },
+      "description": "Rental properties managed by landlords"
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/Room" },
+      "description": "Rentable rooms and units linked to a property"
+    },
+    "/tenancies/{tenancyId}": {
+      "schema": { "$ref": "#/entities/Tenancy" },
+      "description": "Tenant lease agreements linking landlord, room, and tenant"
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/RentPayment" },
+      "description": "Rent payment records and digital receipts"
+    },
+    "/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/PropertyExpense" },
+      "description": "Landlord property expenses and operational costs"
+    },
+    "/maintenance/{requestId}": {
+      "schema": { "$ref": "#/entities/MaintenanceRequest" },
+      "description": "Maintenance tickets submitted by tenants or landlords"
+    }
+  }
+}

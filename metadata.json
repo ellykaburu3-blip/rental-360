@@ -1,0 +1,6 @@
+{
+  "name": "KODI360 — Smart Rental Management Platform",
+  "description": "All-in-one online rental property management platform for landlords, property managers, and tenants across Kenya and East Africa.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
